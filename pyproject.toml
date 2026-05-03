@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mobile-harness"
+version = "0.1.0"
+description = "Thin, editable harness that lets an LLM control real iOS/Android devices via MobAI."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [
+    {name = "Mobai", email = "contact@mobai.run"},
+]
+keywords = ["mobile", "ios", "android", "automation", "agent", "llm", "mcp", "mobai"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Libraries",
+    "Topic :: Software Development :: Testing",
+]
+dependencies = [
+    "httpx>=0.27,<1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.urls]
+Homepage = "https://github.com/mobai/mobile-harness"
+Repository = "https://github.com/mobai/mobile-harness"
+Issues = "https://github.com/mobai/mobile-harness/issues"
+Changelog = "https://github.com/mobai/mobile-harness/blob/main/CHANGELOG.md"
+
+[project.scripts]
+mobile-harness = "mobile_harness.run:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
