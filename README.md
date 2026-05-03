@@ -1,6 +1,6 @@
 # mobile-harness
 
-[![tests](https://github.com/mobai/mobile-harness/actions/workflows/test.yml/badge.svg)](https://github.com/mobai/mobile-harness/actions/workflows/test.yml)
+[![tests](https://github.com/MobAI-App/mobile-harness/actions/workflows/test.yml/badge.svg)](https://github.com/MobAI-App/mobile-harness/actions/workflows/test.yml)
 [![python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -23,7 +23,7 @@ Inspired by [browser-use/browser-harness](https://github.com/browser-use/browser
 Paste into Claude Code or Codex:
 
 ```text
-Set up https://github.com/mobai/mobile-harness for me.
+Set up https://github.com/MobAI-App/mobile-harness for me.
 
 Read `install.md` first to install and connect this repo to my running MobAI
 desktop app. Then read `SKILL.md` for normal usage. Use `agent-workspace/

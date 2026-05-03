@@ -33,10 +33,10 @@ dependencies = [
 dev = ["pytest>=8"]
 
 [project.urls]
-Homepage = "https://github.com/mobai/mobile-harness"
-Repository = "https://github.com/mobai/mobile-harness"
-Issues = "https://github.com/mobai/mobile-harness/issues"
-Changelog = "https://github.com/mobai/mobile-harness/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/MobAI-App/mobile-harness"
+Repository = "https://github.com/MobAI-App/mobile-harness"
+Issues = "https://github.com/MobAI-App/mobile-harness/issues"
+Changelog = "https://github.com/MobAI-App/mobile-harness/blob/main/CHANGELOG.md"
 
 [project.scripts]
 mobile-harness = "mobile_harness.run:main"

@@ -5,7 +5,7 @@ The single most valuable contribution: **a new domain skill**. PRs that add `age
 ## Dev setup
 
 ```bash
-git clone https://github.com/mobai/mobile-harness
+git clone https://github.com/MobAI-App/mobile-harness
 cd mobile-harness
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
