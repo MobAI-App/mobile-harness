@@ -61,6 +61,24 @@ re.search(r'Button "iOS Version,\s*([^"]+)"', ui_tree)
 
 The Name row uses the cell directly (`Cell "Name, iPhone" #NAME_CELL_ID`) and includes a stable accessibility id - prefer that anchor over text matching.
 
+### `observe(include=["ui_tree"])` returns empty in immediate mode (iOS 26.4 sim, iPhone 17)
+
+On iOS 26.4 simulators (verified on virtual iPhone 17), passing `include=["ui_tree"]` to immediate-mode `observe()` returns an empty `ui_tree` string. The default call with no `include=` argument returns the populated tree at the top level.
+
+```python
+# BROKEN on iOS 26.4 sim - returns ""
+obs = observe(include=["ui_tree"])
+ui = obs["observations"]["native"]["ui_tree"]   # empty string
+
+# Works - ui_tree at the top level
+obs = observe()
+ui = obs["ui_tree"]   # populated XCUI dump
+```
+
+Also: the very first `observe(include=["ui_tree"])` after `open_app(...)` on a cold MobAI device bridge raises `StepFailed: [EXECUTION_ERROR] get UI tree failed`. The bridge is started lazily on first device call - subsequent calls then return empty (the bug above) instead of erroring. If you must use `include=` for compatibility with batched-mode flows, retry once after a `delay(500)` to let the bridge warm up, then expect the empty-string bug.
+
+Inside `run(...)` batches, the documented shape (`step_results[-1]["result"]["observations"]["native"]["ui_tree"]`) is unaffected; this only bites immediate-mode `observe(include=["ui_tree"])`.
+
 ### Stable accessibility ids on About
 
 Worth pinning predicates to when available - these survive locale changes and Apple's wording tweaks:
