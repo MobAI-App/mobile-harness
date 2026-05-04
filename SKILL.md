@@ -48,13 +48,23 @@ print(result["step_results"][-1]["result"]["observations"]["native"]["ui_tree"])
 
 ## The gotcha
 
+`observe()` returns two different shapes depending on mode. Mixing them up is the most common bug. The harness gives a clearer error if you key into the batched-shape keys on an immediate return, but `.get()` chains will silently return the default — so know the shape.
+
+**Immediate (`obs = observe(...)`):** the per-context Observation, keys at top level.
+- Right: `obs["ui_tree"]`
+- Wrong: `obs["observations"]["native"]["ui_tree"]`
+
+**Batched (`r = run(lambda: (..., observe(...)))`):** the full ExecutionResult.
+- Right: `r["step_results"][-1]["result"]["observations"]["native"]["ui_tree"]`
+- Wrong: `r["ui_tree"]`
+
 Inside `run()`, primitives return *step dicts*, not results. Don't branch on their return values:
 
 ```python
 # BROKEN - observe() inside run returns a step dict, not the observation
 def flow():
     state = observe(...)
-    if "Search" in state.get("ui_tree", ""):  # KeyError
+    if "Search" in state.get("ui_tree", ""):  # always falsy
         tap(...)
 
 # Right - branch in Python AFTER run() returns
@@ -70,6 +80,19 @@ run(lambda: (
               then=steps_of(lambda: tap(Predicate(text="Allow")))),
     observe(...),
 ))
+```
+
+The inverse mistake — applying the batched shape to an *immediate* return — fails silently when written with `.get()` defaults:
+
+```python
+# BROKEN - immediate observe() already returns the unwrapped observation
+obs = observe(include=["ui_tree"])
+ui = obs["observations"]["native"]["ui_tree"]                        # KeyError (with hint)
+ui = obs.get("observations", {}).get("native", {}).get("ui_tree", "") # silently ""
+
+# Right - keys are at the top level
+ui = observe(include=["ui_tree"])["ui_tree"]
+ui = ui_tree()  # convenience wrapper that returns the string directly
 ```
 
 ## The loop

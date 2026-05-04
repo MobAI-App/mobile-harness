@@ -351,6 +351,32 @@ def wait(seconds: float = 1.0):
     time.sleep(seconds)
 
 
+class ImmediateObservation(dict):
+    """The dict returned by observe() in immediate mode.
+
+    Behaves like a plain dict. The only difference: keying into a batched-shape
+    key ("observations" or "step_results") raises a KeyError that explains the
+    likely mistake instead of a bare KeyError. The immediate-mode return is
+    already the per-context observation - keys like "ui_tree" live at the top
+    level. The batched-mode shape (result["step_results"][-1]["result"]
+    ["observations"][<ctx>][<key>]) only applies to run(...) returns.
+    """
+    _BATCHED_SHAPE_KEYS = ("observations", "step_results")
+
+    def __missing__(self, key):
+        if key in self._BATCHED_SHAPE_KEYS:
+            raise KeyError(
+                f"{key!r}: this is an immediate-mode observation; "
+                f"top-level keys here are like 'ui_tree' / 'screenshot'. "
+                f"You may be applying the batched-mode access path "
+                f"(r['step_results'][-1]['result']['observations'][<ctx>][<key>]) "
+                f"to an immediate observe() return. Use obs['ui_tree'] directly, "
+                f"or call ui_tree() / observe() inside run(...) for the batched shape. "
+                f"Available keys: {sorted(self.keys())}"
+            )
+        raise KeyError(key)
+
+
 # ---- observation ----
 def observe(*, include=("ui_tree",), only_visible: bool = True, include_keyboard: bool = False, filter_: Optional[dict] = None, context: Optional[str] = None, device_id: Optional[str] = None):
     """Snapshot device state. include: ui_tree, screenshot, ocr, activity, installed_apps, dom.
@@ -358,13 +384,24 @@ def observe(*, include=("ui_tree",), only_visible: bool = True, include_keyboard
     only_visible=False ONLY for collecting from scrollable lists. Always True
     when interacting - off-screen elements cannot be tapped.
 
-    Immediate mode: returns the Observation dict for the active context:
+    Immediate mode: returns the Observation dict for the active context, with
+    keys at the TOP LEVEL:
         {ui_tree?, screenshot?, screenshot_scale?, screenshot_tip?, activity?,
          page_info?, installed_apps?, ocr_elements?, dom?}
-    `screenshot` is now a server-side file path (MobAI auto-saves and returns
-    the path), not base64.
+    `screenshot` is a server-side file path (MobAI auto-saves and returns the
+    path), not base64.
+
     Batched mode (inside run()): returns the step dict; the observation lives
     in step_results[i].result.observations[<context>].
+
+    Common mistake - applying the batched shape to an immediate return:
+        # BROKEN
+        obs = observe(include=["ui_tree"])
+        ui = obs["observations"]["native"]["ui_tree"]   # KeyError (with hint)
+        ui = obs.get("observations", {}).get("native", {}).get("ui_tree", "")  # silently ""
+        # RIGHT
+        ui = observe(include=["ui_tree"])["ui_tree"]
+        ui = ui_tree()                                  # convenience wrapper
     """
     eff = context or _current_context()
     step: dict = {"action": "observe", "include": list(include), "only_visible": only_visible, "context": eff}
@@ -374,7 +411,7 @@ def observe(*, include=("ui_tree",), only_visible: bool = True, include_keyboard
     if in_batch():
         return r
     obs = ((r or {}).get("observations") or {})
-    return obs.get(eff) or {}
+    return ImmediateObservation(obs.get(eff) or {})
 
 
 def ui_tree(*, only_visible: bool = True, device_id: Optional[str] = None):

@@ -96,3 +96,76 @@ def test_truthiness_keeps_explicit_zero(harness):
     h.swipe(direction="up", duration_ms=0)
     step = harness.calls[0]["steps"][0]
     assert step.get("duration_ms") == 0
+
+
+def test_immediate_observe_unwraps_to_per_context_dict(harness):
+    """Immediate observe() returns the per-context Observation, ui_tree at top level."""
+    h = harness.helpers
+    harness.queue.append({
+        "success": True,
+        "step_results": [{
+            "success": True,
+            "step_index": 0,
+            "action": "observe",
+            "result": {"observations": {"native": {"ui_tree": "<tree>"}}},
+        }],
+    })
+    obs = h.observe(include=["ui_tree"])
+    assert obs["ui_tree"] == "<tree>"
+
+
+def test_immediate_observe_hints_on_batched_shape_keys(harness):
+    """obs["observations"] / obs["step_results"] should raise KeyError with a hint
+    pointing at the immediate-vs-batched mistake."""
+    h = harness.helpers
+    harness.queue.append({
+        "success": True,
+        "step_results": [{
+            "success": True,
+            "step_index": 0,
+            "action": "observe",
+            "result": {"observations": {"native": {"ui_tree": "<tree>"}}},
+        }],
+    })
+    obs = h.observe(include=["ui_tree"])
+    with pytest.raises(KeyError, match="immediate-mode observation"):
+        obs["observations"]
+    with pytest.raises(KeyError, match="immediate-mode observation"):
+        obs["step_results"]
+
+
+def test_immediate_observe_preserves_dict_get_semantics(harness):
+    """.get() must still return the default silently - __missing__ only fires
+    on __getitem__ - so existing defensive code keeps working."""
+    h = harness.helpers
+    harness.queue.append({
+        "success": True,
+        "step_results": [{
+            "success": True,
+            "step_index": 0,
+            "action": "observe",
+            "result": {"observations": {"native": {"ui_tree": "<tree>"}}},
+        }],
+    })
+    obs = h.observe(include=["ui_tree"])
+    assert obs.get("observations") is None
+    assert obs.get("observations", "default") == "default"
+    assert obs.get("ui_tree") == "<tree>"
+
+
+def test_immediate_observe_unrelated_missing_key_is_bare_keyerror(harness):
+    """Only the known batched-shape keys get the hint; anything else is a plain KeyError."""
+    h = harness.helpers
+    harness.queue.append({
+        "success": True,
+        "step_results": [{
+            "success": True,
+            "step_index": 0,
+            "action": "observe",
+            "result": {"observations": {"native": {"ui_tree": "<tree>"}}},
+        }],
+    })
+    obs = h.observe(include=["ui_tree"])
+    with pytest.raises(KeyError) as exc:
+        obs["nonexistent"]
+    assert "immediate-mode observation" not in str(exc.value)
