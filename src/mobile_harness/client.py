@@ -5,12 +5,19 @@ posted to /devices/{id}/dsl/execute. `execute([steps])` is the raw escape hatch
 for batched flows; `execute_one(step)` is what primitives use.
 """
 import os
+import re
+import sys
 from typing import Any, Optional
 
 import httpx
 
 _client: Optional[httpx.Client] = None
 _default_device: Optional[str] = None
+# The device lease this process sends as X-Lease-Token: $MOBAI_LEASE, or the
+# one claimed on a CLAIM_REQUIRED answer. Each `mobile-harness -c` is a new
+# process, so the agent keeps the printed lease and passes it next time.
+_lease: Optional[str] = None
+_device_path = re.compile(r"^/devices/([^/?]+)/")
 
 
 def _http() -> httpx.Client:
@@ -29,15 +36,74 @@ def _is_json(resp: httpx.Response) -> bool:
     return resp.headers.get("content-type", "").startswith("application/json")
 
 
+def _lease_token() -> Optional[str]:
+    global _lease
+    if _lease is None:
+        _lease = os.environ.get("MOBAI_LEASE", "").strip() or None
+    return _lease
+
+
+def _claim_required(r: httpx.Response) -> bool:
+    if r.status_code != 409 or not _is_json(r):
+        return False
+    body = r.json()
+    return isinstance(body, dict) and body.get("code") == "CLAIM_REQUIRED"
+
+
+def _send(method: str, path: str, **kw) -> httpx.Response:
+    """One request with the lease. MobAI with "require device claim" on (the
+    default) refuses a device call without the device's lease: with no lease
+    yet, the device is claimed, the lease printed for the agent to keep, and
+    the call made again."""
+    global _lease
+    lease = _lease_token()
+    headers = {"X-Lease-Token": lease} if lease else {}
+    r = _http().request(method, path, headers=headers, **kw)
+    m = _device_path.match(path)
+    # With "require device claim" off nothing answers CLAIM_REQUIRED, and
+    # nothing is claimed. With a lease it means the lease ended (idle
+    # timeout, release) and nobody holds the device: claim it again.
+    if not m or not _claim_required(r):
+        return r
+    body = {"device": m.group(1), "holder": "mobile-harness"}
+    owner = os.environ.get("MOBAI_CLAIM_OWNER", "").strip()
+    if owner:
+        body["owner"] = owner
+    c = _http().post("/devices/claim", json=body)
+    _check(c)
+    _lease = c.json()["leaseToken"]
+    what = f"Your lease on {m.group(1)} ended, so it is claimed again" if lease else f"Claimed {m.group(1)}"
+    print(
+        f"{what}: this host requires device claims. Pass the lease to your next "
+        f"mobile-harness calls on this device, or they are refused:\n  MOBAI_LEASE={_lease}\n"
+        f"Release it when you are done: mobai_post('/devices/release', leaseToken='{_lease}')",
+        file=sys.stderr,
+    )
+    return _http().request(method, path, headers={"X-Lease-Token": _lease}, **kw)
+
+
+def _check(r: httpx.Response) -> None:
+    """raise_for_status, with MobAI's own message: a refused device call says
+    who holds the device or how to claim it."""
+    if r.is_success:
+        return
+    detail = ""
+    if _is_json(r):
+        body = r.json()
+        if isinstance(body, dict) and body.get("error"):
+            detail = f": {body.get('code') + ': ' if body.get('code') else ''}{body['error']}"
+    raise httpx.HTTPStatusError(f"{r.status_code} {r.reason_phrase} for {r.request.url}{detail}", request=r.request, response=r)
+
+
 def _get(path: str, **params) -> Any:
-    r = _http().get(path, params={k: v for k, v in params.items() if v is not None})
-    r.raise_for_status()
+    r = _send("GET", path, params={k: v for k, v in params.items() if v is not None})
+    _check(r)
     return r.json() if _is_json(r) else r.content
 
 
 def _post(path: str, body: dict) -> Any:
-    r = _http().post(path, json=body)
-    r.raise_for_status()
+    r = _send("POST", path, json=body)
+    _check(r)
     if not r.text:
         return None
     return r.json() if _is_json(r) else r.content
