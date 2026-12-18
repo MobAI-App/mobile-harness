@@ -90,3 +90,57 @@ def test_a_device_someone_else_holds_names_the_holder(monkeypatch):
     client = _fresh_client(monkeypatch, handler)
     with pytest.raises(httpx.HTTPStatusError, match="in use by Claude Code"):
         client.execute([{"action": "observe"}], device_id="dev1")
+
+
+class _Host:
+    """A MobAI host that requires claims: a claim with a clientId gets that
+    token, so one token can hold several devices."""
+
+    def __init__(self):
+        self.leases = {}
+        self.claims = []
+        self.n = 0
+
+    def __call__(self, req):
+        if req.url.path == "/api/v1/devices/claim":
+            body = json.loads(req.content)
+            self.claims.append(body)
+            dev = body["device"]
+            held = self.leases.get(dev)
+            if held and held != body.get("clientId"):
+                return httpx.Response(409, json={"error": "device is in use by someone", "code": "DEVICE_IN_USE"})
+            self.n += 1
+            tok = body.get("clientId") or f"tok-{self.n}"
+            self.leases[dev] = tok
+            return httpx.Response(200, json={"leaseToken": tok, "deviceId": dev})
+        dev = req.url.path.split("/")[4]
+        sent = req.headers.get("X-Lease-Token")
+        if sent and self.leases.get(dev) == sent:
+            return httpx.Response(200, json={"success": True, "step_results": []})
+        if dev in self.leases:
+            return httpx.Response(409, json={"error": "device is in use by mobile-harness", "code": "DEVICE_IN_USE"})
+        return _claim_required()
+
+
+def test_one_lease_holds_every_device_the_process_drives(monkeypatch, capsys):
+    # Claiming the second device used to replace the first device's lease, so
+    # the next call on the first was refused by the process's own claim.
+    host = _Host()
+    client = _fresh_client(monkeypatch, host)
+    for dev in ("dev1", "dev2", "dev1", "dev2"):
+        client.execute([{"action": "observe"}], device_id=dev)
+    assert host.leases == {"dev1": "tok-1", "dev2": "tok-1"}
+    assert host.claims[1].get("clientId") == "tok-1"
+    err = capsys.readouterr().err
+    assert "Claimed dev1" in err and "Claimed dev2" in err
+    assert "ended" not in err
+
+
+def test_an_ended_lease_from_the_environment_keeps_its_token(monkeypatch, capsys):
+    # The agent keeps passing $MOBAI_LEASE: claiming again under the same token
+    # keeps it working, in this process and the next.
+    host = _Host()
+    client = _fresh_client(monkeypatch, host, lease="kept")
+    client.execute([{"action": "observe"}], device_id="dev1")
+    assert host.leases == {"dev1": "kept"}
+    assert "MOBAI_LEASE=kept" in capsys.readouterr().err

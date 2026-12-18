@@ -39,7 +39,7 @@ print(result["step_results"][-1]["result"]["observations"]["native"]["ui_tree"])
 - All helpers, `Predicate`, `Near`, `run`, `steps_of`, `StepFailed` are pre-imported.
 - Requires MobAI's HTTP API at `http://127.0.0.1:8686/api/v1`. Override with `$MOBAI_URL`.
 - Pin a device with `MOBAI_DEVICE=<id>` or call `set_default_device("<id>")`. With one device connected, defaults work.
-- MobAI requires a device claim by default. The first call on a device claims it and prints `MOBAI_LEASE=<token>` on stderr: pass it on every later call (`MOBAI_LEASE=<token> mobile-harness -c '...'`), or they are refused. Release it when done: `mobai_post('/devices/release', leaseToken='<token>')`.
+- MobAI requires a device claim by default. The first call on a device claims it and prints `MOBAI_LEASE=<token>` on stderr: pass it on every later call (`MOBAI_LEASE=<token> mobile-harness -c '...'`), or they are refused. That one lease holds every device you drive, and it keeps working after it ended: the harness claims again under it. Release it when done: `mobai_post('/devices/release', leaseToken='<token>')`.
 
 ## When to use which mode
 

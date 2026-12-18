@@ -13,9 +13,10 @@ import httpx
 
 _client: Optional[httpx.Client] = None
 _default_device: Optional[str] = None
-# The device lease this process sends as X-Lease-Token: $MOBAI_LEASE, or the
-# one claimed on a CLAIM_REQUIRED answer. Each `mobile-harness -c` is a new
-# process, so the agent keeps the printed lease and passes it next time.
+# The lease this process sends as X-Lease-Token: $MOBAI_LEASE, or the one
+# claimed on a CLAIM_REQUIRED answer. One token holds every device the agent
+# claims. Each `mobile-harness -c` is a new process, so the agent keeps the
+# printed lease and passes it next time.
 _lease: Optional[str] = None
 _device_path = re.compile(r"^/devices/([^/?]+)/")
 
@@ -61,21 +62,30 @@ def _send(method: str, path: str, **kw) -> httpx.Response:
     r = _http().request(method, path, headers=headers, **kw)
     m = _device_path.match(path)
     # With "require device claim" off nothing answers CLAIM_REQUIRED, and
-    # nothing is claimed. With a lease it means the lease ended (idle
-    # timeout, release) and nobody holds the device: claim it again.
+    # nothing is claimed. With a lease it means the lease does not hold this
+    # device: another device's, or it ended (idle timeout, release) and
+    # nobody holds the device. The claim goes under the same token (MobAI
+    # uses clientId as the token), so one lease holds every device the agent
+    # drives and the agent keeps passing the one it has.
     if not m or not _claim_required(r):
         return r
     body = {"device": m.group(1), "holder": "mobile-harness"}
+    if lease:
+        body["clientId"] = lease
     owner = os.environ.get("MOBAI_CLAIM_OWNER", "").strip()
     if owner:
         body["owner"] = owner
     c = _http().post("/devices/claim", json=body)
     _check(c)
     _lease = c.json()["leaseToken"]
-    what = f"Your lease on {m.group(1)} ended, so it is claimed again" if lease else f"Claimed {m.group(1)}"
+    if _lease == lease:
+        what = (f"Claimed {m.group(1)} under your lease: this host requires device claims. "
+                f"Keep passing it on later mobile-harness calls:")
+    else:
+        what = (f"Claimed {m.group(1)}: this host requires device claims. Pass the lease to your "
+                f"next mobile-harness calls, or they are refused:")
     print(
-        f"{what}: this host requires device claims. Pass the lease to your next "
-        f"mobile-harness calls on this device, or they are refused:\n  MOBAI_LEASE={_lease}\n"
+        f"{what}\n  MOBAI_LEASE={_lease}\n"
         f"Release it when you are done: mobai_post('/devices/release', leaseToken='{_lease}')",
         file=sys.stderr,
     )
